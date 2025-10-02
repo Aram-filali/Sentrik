@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI (
-    title="FeedbackIQ API",
+    title="Sentrik API",
     description="AI-powered customer feedback analysis",
     version="1.0.0"
 )
