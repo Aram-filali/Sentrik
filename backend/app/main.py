@@ -19,13 +19,13 @@ app.add_middleware(
 def read_root():
     return {
         "message": "Bienvenue sur FeedbackIQ API",
-        "status": "running",
+        "status": " is running",
         "version":"1.0.0"
     }
 
 @app.get("/health")
 def health_check():
     return {
-        "status": "healthy",
+        "status": " is healthy",
         "database": "not connected yet"
     }
