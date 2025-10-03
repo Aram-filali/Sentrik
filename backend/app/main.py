@@ -1,10 +1,18 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+import sys
+from pathlib import Path 
 
+# Ajouter le dossier parent au path Python
+sys.path.append(str(Path(__file__).parent.parent))
+
+# Créer l'application FastAPI
 app = FastAPI (
     title="Sentrik API",
     description="AI-powered customer feedback analysis",
-    version="1.0.0"
+    version="1.0.0",
+    docs_url="/docs",
+    redoc_url="/redoc"
 )
 
 app.add_middleware(
@@ -20,12 +28,48 @@ def read_root():
     return {
         "message": "Bienvenue sur FeedbackIQ API",
         "status": " is running",
-        "version":"1.0.0"
+        "version":"1.0.0",
+        "documentation": "/docs"
     }
 
 @app.get("/health")
 def health_check():
-    return {
+    health_status = {
+
         "status": " is healthy",
-        "database": "not connected yet"
+        "api":"optionnal",
+        "database": "not connected yet",
+        "ai_model":"not loaded yet",
+        "version": "1.0.0"
     }
+
+    try:
+        import pandas 
+        health_status["pandas"] = "ok"
+    except ImportError:
+        health_status["pandas"]= "error"
+        
+    try:
+        import transformers
+        health_status["transformers"] = "ok"
+    except ImportError:
+        health_status["transformers"] = "error"
+
+    try:
+        import sqlalchemy
+        health_status["sqlalchemy"] = "ok"
+    except ImportError:
+        health_status["sqlalchemy"] = "error"
+
+    return health_status
+
+@app.get("/test")
+def test_route():
+    """
+    Route de test basique
+    """
+    return {
+        "message": "Test endpoint working",
+        "timestamp": "2025-10-03"
+    }
+
