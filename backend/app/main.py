@@ -6,6 +6,7 @@ from pathlib import Path
 from app.core.database import engine ,Base
 from app.models import Analysis, Feedback, Keyword
 
+from app.services.sentiment_analyzer import SentimentAnalyzer
 from app.services.sentiment_analyzer import get_sentiment_analyzer
 
 # Ajouter le dossier parent au path Python
@@ -108,5 +109,11 @@ def test_ai_endpoint(text: str):
         return {"error": "Modèle IA non chargé"}
     
     result = ai_model.analyze(text)
+    return result
+
+analyzer = SentimentAnalyzer()
+@app.post("/test-sentiment")
+def test_sentiment(text: str):
+    result= analyzer.analyze_sentiment(text)
     return result
 
