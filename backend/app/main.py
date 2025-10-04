@@ -6,6 +6,8 @@ from pathlib import Path
 from app.core.database import engine ,Base
 from app.models import Analysis, Feedback, Keyword
 
+from app.services.sentiment_analyzer import get_sentiment_analyzer
+
 # Ajouter le dossier parent au path Python
 sys.path.append(str(Path(__file__).parent.parent))
 
@@ -26,10 +28,19 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+ai_model= None
+
 @app.on_event("startup")
 async def startup_event():
+    global ai_model
     print("Initialisation de la base de données")
     Base.metadata.create_all(bind=engine)
+    print("Base de données prête")
+
+    print("Chargement du model IA")
+    ai_model= get_sentiment_analyzer()
+    print("Modele IA prêt")
+
 
 @app.get("/")
 def read_root():
@@ -45,9 +56,7 @@ def health_check():
     health_status = {
 
         "status": " is healthy",
-        "api":"optionnal",
-        "database": "not connected yet",
-        "ai_model":"not loaded yet",
+        "api":"operational",
         "version": "1.0.0"
     }
 
@@ -58,6 +67,11 @@ def health_check():
         health_status["database"]= "connected"
     except Exception as e:
         health_status["database"]= f"error: {str(e)}"
+
+    if ai_model is not None:
+        health_status["ai_model"]= "loaded"
+    else:
+        health_status["ai_model"]="not loaded"
 
     try:
         import pandas 
@@ -81,11 +95,18 @@ def health_check():
 
 @app.get("/test")
 def test_route():
-    """
-    Route de test basique
-    """
+    #Route de test basique
     return {
         "message": "Test endpoint working",
         "timestamp": "2025-10-04"
     }
+
+@app.post("/test-ai")
+def test_ai_endpoint(text: str):
+    #Route de test pour l'analyse de sentiment
+    if ai_model is None:
+        return {"error": "Modèle IA non chargé"}
+    
+    result = ai_model.analyze(text)
+    return result
 
