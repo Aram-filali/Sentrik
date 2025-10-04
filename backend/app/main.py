@@ -3,6 +3,9 @@ from fastapi.middleware.cors import CORSMiddleware
 import sys
 from pathlib import Path 
 
+from app.core.database import engine ,Base
+from app.models import Analysis, Feedback, Keyword
+
 # Ajouter le dossier parent au path Python
 sys.path.append(str(Path(__file__).parent.parent))
 
@@ -23,6 +26,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+@app.on_event("startup")
+async def startup_event():
+    print("Initialisation de la base de données")
+    Base.metadata.create_all(bind=engine)
+
 @app.get("/")
 def read_root():
     return {
@@ -42,6 +50,14 @@ def health_check():
         "ai_model":"not loaded yet",
         "version": "1.0.0"
     }
+
+    try:
+        from app.core.database import engine
+        connection= engine.connect()
+        connection.close()
+        health_status["database"]= "connected"
+    except Exception as e:
+        health_status["database"]= f"error: {str(e)}"
 
     try:
         import pandas 
@@ -70,6 +86,6 @@ def test_route():
     """
     return {
         "message": "Test endpoint working",
-        "timestamp": "2025-10-03"
+        "timestamp": "2025-10-04"
     }
 
