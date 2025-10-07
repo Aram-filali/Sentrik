@@ -9,6 +9,8 @@ from app.models import Analysis, Feedback, Keyword
 from app.services.sentiment_analyzer import SentimentAnalyzer
 from app.services.sentiment_analyzer import get_sentiment_analyzer
 
+from app.routes.upload import router as upload_router
+
 # Ajouter le dossier parent au path Python
 sys.path.append(str(Path(__file__).parent.parent))
 
@@ -28,6 +30,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(upload_router)
 
 ai_model= None
 
@@ -49,7 +53,12 @@ def read_root():
         "message": "Bienvenue sur FeedbackIQ API",
         "status": " is running",
         "version":"1.0.0",
-        "documentation": "/docs"
+        "documentation": "/docs",
+        "endpoints": {
+            "health": "/health",
+            "upload": "/api/upload",
+            "test_sentiment": "/test-sentiment"
+        }
     }
 
 @app.get("/health")
@@ -99,7 +108,7 @@ def test_route():
     #Route de test basique
     return {
         "message": "Test endpoint working",
-        "timestamp": "2025-10-04"
+        "timestamp": "2025-10-07"
     }
 
 @app.post("/test-ai")
@@ -112,6 +121,7 @@ def test_ai_endpoint(text: str):
     return result
 
 analyzer = SentimentAnalyzer()
+
 @app.post("/test-sentiment")
 def test_sentiment(text: str):
     result= analyzer.analyze_sentiment(text)
