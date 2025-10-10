@@ -10,6 +10,7 @@ from app.services.sentiment_analyzer import SentimentAnalyzer
 from app.services.sentiment_analyzer import get_sentiment_analyzer
 
 from app.routes.upload import router as upload_router
+from app.routes.analyze import router as analyze_router
 
 # Ajouter le dossier parent au path Python
 sys.path.append(str(Path(__file__).parent.parent))

@@ -1,8 +1,3 @@
-"""
-Routes API pour l'upload de fichiers
-Structure: backend/app/routes/upload.py
-"""
-
 from fastapi import APIRouter, UploadFile, File, HTTPException
 from fastapi.responses import JSONResponse
 import os
