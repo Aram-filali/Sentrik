@@ -33,6 +33,7 @@ app.add_middleware(
 )
 
 app.include_router(upload_router)
+app.include_router(analyze_router)
 
 ai_model= None
 
@@ -58,6 +59,7 @@ def read_root():
         "endpoints": {
             "health": "/health",
             "upload": "/api/upload",
+            "analyze": "/api/analyze/{file_id}",
             "test_sentiment": "/test-sentiment"
         }
     }

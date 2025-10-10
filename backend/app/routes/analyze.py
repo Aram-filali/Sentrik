@@ -62,7 +62,7 @@ async def analyze_file(file_id: str):
                 
                 analysis_entry= {
                     "text": review_text[:200],
-                    "sentiemnt": sentiment_result['label'],
+                    "sentiment": sentiment_result['label'],
                     "score": sentiment_result['score'],
                     "confidence": sentiment_result['confidence'],
                     "stars": sentiment_result['stars']
@@ -82,8 +82,8 @@ async def analyze_file(file_id: str):
         total_reviews= len(analyses)
 
         positive_pct = (positive_count /total_reviews *100) if total_reviews > 0 else 0
-        negative_pct = (positive_count /total_reviews *100) if total_reviews > 0 else 0
-        neutral_pct = (positive_count /total_reviews *100) if total_reviews > 0 else 0
+        negative_pct = (negative_count /total_reviews *100) if total_reviews > 0 else 0
+        neutral_pct = (neutral_count /total_reviews *100) if total_reviews > 0 else 0
 
         avg_score= sum([a['score'] for a in analyses]) / total_reviews if total_reviews > 0 else 0
         avg_confidence= sum([a['confidence'] for a in analyses]) /total_reviews if total_reviews > 0 else 0
@@ -143,14 +143,14 @@ async def analyze_file(file_id: str):
             "metadata": {
                 "review_column": review_col,
                 "rating_column": rating_col,
-                "processed_at": "2025-10-07"
+                "processed_at": "2025-10-10"
             }           
         }  
         logger.info(f" Analyse complete terminée pour {file_id}")
 
-        return JSONResponse(content=result, status=200)
+        return JSONResponse(content=result, status_code=200)
 
-    except Exception as he:
+    except HTTPException as he:
         logger.error(f" Erreur HTTP: {he.detail}")
         raise he   
     
