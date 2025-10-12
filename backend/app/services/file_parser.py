@@ -47,28 +47,47 @@ class FileParser:
         file_extension = file_path.suffix.lower()
 
         if file_extension not in self.supported_formats:
-            raise ValueError(f" Format non supporté: {file_extension}")
-        
+            raise ValueError(f"Format non supporté: {file_extension}")
+
         try:
             if file_extension == '.csv':
-                encoding= self.detect_encoding(file_path)
-
-                try: 
-                    df= pd.read_csv(file_path, encoding=encoding, sep=',')
+                encoding = self.detect_encoding(file_path)
+                try:
+                    df = pd.read_csv(file_path, encoding=encoding, sep=',')
                 except:
                     try:
-                        df= pd.read_csv(file_path, encoding=encoding, sep=';')
+                        df = pd.read_csv(file_path, encoding=encoding, sep=';')
                     except:
-                        df= pd.read_csv(file_path, encoding=encoding, sep='\t')
-            elif file_extension in ['.xlsx', '.xls']:
-                df= pd.read_excel(file_path)
-            logger.info(f" fichier lu: {len(df)} lignes, {len(df.columns)} colonnes")
-            logger.info(f" colonnes: {list(df.columns)}")
+                        df = pd.read_csv(file_path, encoding=encoding, sep='\t')
 
+            elif file_extension == '.xlsx':
+                try:
+                    df = pd.read_excel(file_path, engine='openpyxl')
+                except Exception as e:
+                    logger.error(f"Erreur lecture .xlsx: {e}")
+                    raise ValueError("Impossible de lire le fichier .xlsx, vérifiez qu'il n'est pas corrompu.")
+
+            elif file_extension == '.xls':
+                try:
+                    import xlrd
+                except ImportError:
+                    raise ImportError(
+                        "Pour lire les fichiers .xls, installez xlrd>=2.0.1 : pip install xlrd"
+                    )
+                try:
+                    df = pd.read_excel(file_path, engine='xlrd')
+                except Exception as e:
+                    logger.error(f"Erreur lecture .xls: {e}")
+                    raise ValueError("Impossible de lire le fichier .xls, vérifiez qu'il n'est pas corrompu.")
+
+            logger.info(f"Fichier lu: {len(df)} lignes, {len(df.columns)} colonnes")
+            logger.info(f"Colonnes: {list(df.columns)}")
             return df
+
         except Exception as e:
-            logger.error(f" Erreur lecture fichier: {e}")
+            logger.error(f"Erreur lecture fichier: {e}")
             raise
+
 
     def detect_columns(self, df: pd.DataFrame) -> Tuple[Optional[str], Optional[str]]:
         columns_lower= {col: col.lower().strip() for col in df.columns}

@@ -34,6 +34,9 @@ passlib[bcrypt]==1.7.4
 
 chardet==5.2.0
 
+openpyxl==3.1.2
+xlrd==2.0.2
+
 # (Installées automatiquement, listées pour référence)
 annotated-types==0.7.0
 anyio==4.11.0
