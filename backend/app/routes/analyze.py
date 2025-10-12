@@ -3,9 +3,15 @@ from fastapi.responses import JSONResponse
 from pathlib import Path
 import logging
 from typing import Dict, List
+from datetime import datetime
+from sqlalchemy.orm import Session
+
+from app.models import SentimentEnum
 
 from app.services.file_parser import FileParser
 from app.services.sentiment_analyzer import SentimentAnalyzer
+from app.core.database import SessionLocal
+from app.models import Analysis, Feedback, Keyword
 
 logger= logging.getLogger(__name__)
 
@@ -115,13 +121,79 @@ async def analyze_file(file_id: str):
             key=lambda x: x[1],
             reverse=True
         )[:10]
+# 6. SAUVEGARDER EN BASE DE DONNÉES
+        # Convertir les sentiments FR → EN pour correspondre à l'enum PostgreSQL
 
-# 6. RETOURNER LES RÉSULTATS
+        def normalize_sentiment(label: str) -> SentimentEnum:
+            label = label.lower().strip()
+            if label.startswith("pos") or label.startswith("positif"):
+                return SentimentEnum.POSITIVE
+            elif label.startswith("neg") or label.startswith("négatif"):
+                return SentimentEnum.NEGATIVE
+            else:
+                return SentimentEnum.NEUTRAL
+
+        logger.info("Sauvegarde dans la base de données...")
+
+        db = SessionLocal()
+        try:
+            # Créer une entrée d'analyse
+            analysis = Analysis(
+                file_name=file_path.name,
+                total_feedbacks=total_reviews,
+                positive_count=positive_count,
+                negative_count=negative_count,
+                neutral_count=neutral_count,
+                created_at=datetime.utcnow()
+            )
+            db.add(analysis)
+            db.flush()  
+
+
+            # Créer les feedbacks associés
+            for a in analyses:
+                sentiment_enum = normalize_sentiment(a['sentiment'])
+                logger.info(f"Sentiment avant insertion : {sentiment_enum}")
+                
+                feedback = Feedback(
+                    analysis_id=analysis.id,
+                    text=a["text"],
+                    sentiment=sentiment_enum.value,
+                    confidence=a["confidence"],
+                    date=datetime.utcnow()
+                )
+                db.add(feedback)
+            
+
+            # Créer les mots-clés problématiques
+            for kw, count in top_keywords:
+                keyword = Keyword(
+                    analysis_id=analysis.id,
+                    keyword=kw,
+                    frequency=count,
+                    sentiment="negative"
+                )
+                db.add(keyword)
+
+            db.commit()
+            analysis_id = analysis.id
+
+            logger.info(f"✅ Analyse {analysis_id} enregistrée ({len(analyses)} feedbacks, {len(top_keywords)} mots-clés)")
+
+        except Exception as e:
+            db.rollback()
+            logger.error(f" Erreur lors de la sauvegarde : {e}")
+            raise HTTPException(status_code=500, detail=f"Erreur de sauvegarde en base : {str(e)}")
+        finally:
+            db.close()
+
+
+# 7. RETOURNER LES RÉSULTATS
         result= {
             "success": True,
             "file_id": file_id,
             "file_name": file_path.name,
-
+            "analysis_id": str(analysis_id),
             "statistics": {
                 "total_reviews": total_reviews,
                 "positive_count": positive_count,
@@ -161,9 +233,7 @@ async def analyze_file(file_id: str):
             detail=f"Erreur lors de l'analyse: {str(e)}"
         )
     
-@router.get("/results/{file_id}")
-async def get_results(file_id: str):
-    return {
-        "message": "Utiliser POST /api/analyze/{file_id} pour lancer l'analyse",
-        "file_id": file_id
-    }
+@router.get("/results/{file_id}") 
+async def get_results(file_id: str): 
+    return { "message": "Utiliser POST /api/analyze/{file_id} pour lancer l'analyse",
+             "file_id": file_id }

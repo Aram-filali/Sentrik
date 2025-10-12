@@ -42,7 +42,7 @@ class Feedback(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     analysis_id = Column(UUID(as_uuid=True), ForeignKey("analyses.id"), nullable=False)
     text = Column(String, nullable=False)
-    sentiment = Column(Enum(SentimentEnum), nullable=False)
+    sentiment = Column(Enum(SentimentEnum, name="sentiment_enum", values_callable=lambda x: [e.value for e in x]), nullable=False)
     confidence = Column(Float, nullable=False)
     date = Column(DateTime, nullable=True)
     
