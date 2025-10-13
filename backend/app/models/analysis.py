@@ -42,8 +42,11 @@ class Feedback(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     analysis_id = Column(UUID(as_uuid=True), ForeignKey("analyses.id"), nullable=False)
     text = Column(String, nullable=False)
+    #error resolu ici: error de pas enregistrement dans la base
     sentiment = Column(Enum(SentimentEnum, name="sentiment_enum", values_callable=lambda x: [e.value for e in x]), nullable=False)
+    score = Column(Float)
     confidence = Column(Float, nullable=False)
+    stars = Column(Integer)
     date = Column(DateTime, nullable=True)
     
     # Relation inverse
