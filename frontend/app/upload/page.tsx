@@ -2,19 +2,23 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import FileUpload from '@/components/FileUpload'; // Assurez-vous que ce composant est stylisé
-import { uploadFile } from '@/lib/api';
-import { Loader2 } from 'lucide-react';
+import FileUpload from '@/components/FileUpload';
+import { uploadFile, analyzeFile } from '@/lib/api';
+import { Loader2, CheckCircle, AlertCircle } from 'lucide-react';
 
 export default function UploadPage() {
   const [file, setFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [currentStep, setCurrentStep] = useState<'idle' | 'uploading' | 'analyzing' | 'success' | 'error'>('idle');
   const [error, setError] = useState<string>('');
   const router = useRouter();
 
   const handleFileSelect = (selectedFile: File) => {
     setFile(selectedFile);
     setError('');
+    setCurrentStep('idle');
+    setUploadProgress(0);
   };
 
   const handleUpload = async () => {
@@ -25,77 +29,145 @@ export default function UploadPage() {
 
     setIsUploading(true);
     setError('');
+    setCurrentStep('uploading');
 
     try {
-      const result = await uploadFile(file);
-      
-      router.push(`/dashboard/${result.analysis_id}`);
+      const uploadResult = await uploadFile(file, (progress: number) => {
+        setUploadProgress(progress);
+      });
+
+      setCurrentStep('analyzing');
+      const analysisResult = await analyzeFile(uploadResult.file_id);
+
+      setCurrentStep('success');
+
+      setTimeout(() => {
+        router.push(`/dashboard/${analysisResult.analysis_id}`);
+      }, 1000);
+
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Erreur lors de l\'upload. Réessayez.');
+      console.error('Upload error:', err);
+      setCurrentStep('error');
+      setError(
+        err.response?.data?.detail ||
+        err.response?.data?.message ||
+        "Erreur lors de l'upload. Vérifiez que le backend est lancé."
+      );
       setIsUploading(false);
     }
   };
 
-  // NOUVELLES CLASSES APPLIQUÉES
+  const resetUpload = () => {
+    setFile(null);
+    setIsUploading(false);
+    setUploadProgress(0);
+    setCurrentStep('idle');
+    setError('');
+  };
+
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 py-16 px-4 sm:px-6 lg:px-8 flex items-start justify-center">
-      <div className="w-full max-w-2xl lg:max-w-3xl"> {/* Conteneur principal plus étroit sur mobile */}
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 py-16 px-4 sm:px-6 lg:px-8 flex flex-col items-center">
+      <div className="w-full max-w-2xl lg:max-w-3xl">
         
-        {/* En-tête de la page */}
-        <div className="text-center mb-10 md:mb-16">
-          <h1 className="text-4xl sm:text-5xl font-extrabold text-gray-900 dark:text-white tracking-tight mb-3">
+        {/* En-tête */}
+        <header className="text-center mb-12">
+          <h1 className="text-4xl sm:text-5xl font-extrabold text-gray-900 dark:text-white mb-3">
             Upload de Feedbacks 💬
           </h1>
-          <p className="text-lg text-gray-600 dark:text-gray-400 max-w-md mx-auto">
+          <p className="text-lg sm:text-xl text-gray-600 dark:text-gray-400 max-w-xl mx-auto">
             Chargez votre fichier pour lancer l'analyse de vos avis clients en quelques secondes.
           </p>
-        </div>
+        </header>
 
-        {/* Carte principale d'Upload */}
-        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl p-6 sm:p-10 border border-gray-100 dark:border-gray-700"> {/* Plus de padding, ombre plus prononcée, bordure */}
+        {/* Carte d'Upload */}
+        <section className="bg-white dark:bg-gray-800 rounded-3xl shadow-xl p-8 sm:p-12 border border-gray-100 dark:border-gray-700">
           <FileUpload onFileSelect={handleFileSelect} />
 
-          {/* Bouton d'Action (Analyse) */}
-          {file && (
-            <div className="mt-10 text-center">
+          {/* Barre de progression */}
+          {(currentStep === 'uploading' || currentStep === 'analyzing') && (
+            <div className="mt-8">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                  {currentStep === 'uploading' ? 'Upload en cours...' : 'Analyse en cours...'}
+                </span>
+                <span className="text-sm font-medium text-indigo-600">
+                  {currentStep === 'uploading' ? `${uploadProgress}%` : 'Traitement...'}
+                </span>
+              </div>
+              <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-3 overflow-hidden">
+                <div
+                  className={`h-3 rounded-full transition-all duration-300 ${
+                    currentStep === 'uploading'
+                      ? 'bg-indigo-600'
+                      : 'bg-green-600 animate-pulse'
+                  }`}
+                  style={{ width: currentStep === 'uploading' ? `${uploadProgress}%` : '100%' }}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Message de succès */}
+          {currentStep === 'success' && (
+            <div className="mt-8 p-4 bg-green-50 border border-green-200 rounded-lg flex items-center gap-3">
+              <CheckCircle className="h-6 w-6 text-green-600" />
+              <div>
+                <p className="font-semibold text-green-900">Analyse terminée !</p>
+                <p className="text-sm text-green-700">Redirection vers le dashboard...</p>
+              </div>
+            </div>
+          )}
+
+          {/* Bouton d'action */}
+          {file && currentStep === 'idle' && (
+            <div className="mt-8 text-center">
               <button
                 onClick={handleUpload}
                 disabled={isUploading}
-                className="w-full sm:w-auto bg-gradient-to-r from-indigo-600 to-purple-600 text-white px-10 py-4 rounded-xl text-xl font-bold shadow-lg hover:from-indigo-700 hover:to-purple-700 transition duration-300 ease-in-out transform hover:scale-[1.02] disabled:from-gray-400 disabled:to-gray-500 disabled:cursor-not-allowed disabled:shadow-md inline-flex items-center justify-center gap-3"
+                className="bg-indigo-600 text-white px-8 py-4 rounded-lg text-lg font-semibold hover:bg-indigo-700 transition disabled:bg-gray-400 disabled:cursor-not-allowed inline-flex items-center gap-2"
               >
                 {isUploading ? (
                   <>
-                    <Loader2 className="h-6 w-6 animate-spin" />
-                    <span className='text-sm sm:text-xl'>Analyse en cours...</span>
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                    <span>Envoi en cours...</span>
                   </>
                 ) : (
-                  <span className='text-sm sm:text-xl'>Lancer l'analyse des {file.name}</span>
+                  'Lancer l\'analyse'
                 )}
               </button>
             </div>
           )}
 
-          {/* Message d'Erreur */}
+          {/* Message d'erreur */}
           {error && (
-            <div className="mt-6 p-4 bg-red-100 dark:bg-red-900 border border-red-300 dark:border-red-700 rounded-xl">
-              <p className="text-red-700 dark:text-red-300 text-center font-medium">{error}</p>
+            <div className="mt-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start gap-3">
+              <AlertCircle className="h-6 w-6 text-red-600 flex-shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <p className="font-semibold text-red-900">Erreur</p>
+                <p className="text-sm text-red-700">{error}</p>
+                <button
+                  onClick={resetUpload}
+                  className="mt-3 text-sm text-red-600 hover:text-red-800 underline"
+                >
+                  Réessayer
+                </button>
+              </div>
             </div>
           )}
-        </div>
-        <br></br>
+        </section>
 
-        {/* Bloc d'information sur le Format */}
-          <h3 className="font-bold text-lg text-gray-900 dark:text-white mb-3 flex items-center gap-2">
+        {/* Bloc d'info sur le format */}
+        <section className="mt-10">
+          <h3 className="font-bold text-lg sm:text-xl text-gray-900 dark:text-white mb-3 flex items-center gap-2">
             <span className="text-indigo-600 dark:text-indigo-400">💡</span> Format du fichier attendu :
           </h3>
-          <ul className="text-sm text-gray-700 dark:text-gray-300 space-y-2 pl-5 list-disc">
-            <li className='font-medium'>Une colonne unique pour les **avis/commentaires clients** (le cœur de l'analyse).</li>
-            <li>Formats supportés : **CSV** ou **XLSX**.</li>
-            <li>Taille maximale : **10MB**.</li>
-            <li>Encodage : **UTF-8** fortement recommandé.</li>
+          <ul className="text-sm sm:text-base text-gray-700 dark:text-gray-300 space-y-2 pl-5 list-disc">
+            <li className="font-medium">Une colonne unique pour les avis/commentaires clients.</li>
+            <li>Formats supportés : <strong>CSV</strong> ou <strong>XLSX</strong>.</li>
+            <li>Taille maximale : <strong>10MB</strong>.</li>
+            <li>Encodage : <strong>UTF-8</strong> recommandé.</li>
           </ul>
-
-        
+        </section>
       </div>
     </div>
   );
