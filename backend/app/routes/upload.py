@@ -15,7 +15,13 @@ router = APIRouter(prefix="/api", tags=["upload"])
 # Configuration - Chemin relatif depuis la racine du projet
 BASE_DIR = Path(__file__).resolve().parent.parent.parent  # backend/
 UPLOAD_DIR = BASE_DIR / "uploads"
-UPLOAD_DIR.mkdir(exist_ok=True)  # Créer le dossier si n'existe pas
+
+# S'assurer que le dossier uploads existe
+try:
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    logger.info(f"📁 Dossier uploads créé/vérifié: {UPLOAD_DIR}")
+except Exception as e:
+    logger.error(f"❌ Erreur création dossier uploads: {e}")
 
 ALLOWED_EXTENSIONS = {".csv", ".xlsx", ".xls"}
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
@@ -105,18 +111,46 @@ async def upload_file(file: UploadFile = File(...)):
         
         
         # ==========================================
-        # 5. SAUVEGARDE DU FICHIER
+        # 5. VÉRIFICATION ET CRÉATION DU DOSSIER
         # ==========================================
         
-        # Écrire le fichier sur le disque
-        with open(file_path, "wb") as f:
-            f.write(contents)
-        
-        logger.info(f"💾 Fichier sauvegardé: {file_path}")
+        # Double vérification: créer le dossier parent si nécessaire
+        try:
+            file_path.parent.mkdir(parents=True, exist_ok=True)
+            logger.info(f"📁 Dossier parent vérifié: {file_path.parent}")
+        except Exception as mkdir_error:
+            logger.error(f"❌ Erreur création dossier: {mkdir_error}")
+            raise HTTPException(
+                status_code=500,
+                detail=f"Impossible de créer le dossier de destination: {str(mkdir_error)}"
+            )
         
         
         # ==========================================
-        # 6. RETOUR DE LA RÉPONSE
+        # 6. SAUVEGARDE DU FICHIER
+        # ==========================================
+        
+        try:
+            # Écrire le fichier sur le disque
+            with open(file_path, "wb") as f:
+                f.write(contents)
+            
+            logger.info(f"💾 Fichier sauvegardé: {file_path}")
+            
+            # Vérifier que le fichier existe bien
+            if not file_path.exists():
+                raise Exception("Le fichier n'a pas été sauvegardé correctement")
+                
+        except Exception as write_error:
+            logger.error(f"❌ Erreur écriture fichier: {write_error}")
+            raise HTTPException(
+                status_code=500,
+                detail=f"Erreur lors de la sauvegarde du fichier: {str(write_error)}"
+            )
+        
+        
+        # ==========================================
+        # 7. RETOUR DE LA RÉPONSE
         # ==========================================
         
         response = {
