@@ -27,10 +27,9 @@ sentiment_analyzer = SentimentAnalyzer()
 async def analyze_file(file_id: str):
     try:
         logger.info(f"🔍 Début analyse du fichier: {file_id}")
-        
-        # ==========================================
+
         # 1. VÉRIFIER QUE LE FICHIER EXISTE
-        # ==========================================
+
         
         matching_files = list(UPLOAD_DIR.glob(f"{file_id}.*"))
         if not matching_files:
@@ -38,25 +37,35 @@ async def analyze_file(file_id: str):
 
         file_path = matching_files[0]
         logger.info(f"📁 Fichier trouvé: {file_path.name}")
-        
-        
-        # ==========================================
+
         # 2. PARSER LE FICHIER
-        # ==========================================
         
         logger.info(f"📊 Parsing du fichier...")
-        parse_result = file_parser.parse_file(file_path)
+        
+        try:
+            parse_result = file_parser.parse_file(file_path)
+        except ValueError as ve:
+            # Erreur de parsing = erreur HTTP 400
+            logger.error(f"❌ Erreur parsing: {str(ve)}")
+            raise HTTPException(
+                status_code=400,
+                detail=str(ve)
+            )
 
         df = parse_result["dataframe"]
         review_col = parse_result["review_column"]
         rating_col = parse_result["rating_column"]
+ 
+        # VALIDATION : Vérifier qu'il y a des données après nettoyage
+        if len(df) == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Aucun avis valide trouvé dans le fichier. Vérifiez que vos données sont correctement formatées."
+            )
 
         logger.info(f"✅ {len(df)} avis à analyser")
-        
-        
-        # ==========================================
+
         # 3. ANALYSER CHAQUE AVIS
-        # ==========================================
 
         logger.info(f"🤖 Analyse de sentiment en cours...")
 
@@ -65,8 +74,12 @@ async def analyze_file(file_id: str):
         negative_count = 0
         neutral_count = 0
 
-        for idx, row in df.iterrows():
+        for idx, row in df.iterrows(): #(Pandas DataFrame)
             review_text = str(row[review_col])
+            
+            # VÉRIFIER QUE LE TEXTE N'EST PAS VIDE
+            if not review_text or review_text.strip() == '' or len(review_text.strip()) < 3:
+                continue
 
             sentiment_result = sentiment_analyzer.analyze_sentiment(review_text)
             
@@ -95,12 +108,16 @@ async def analyze_file(file_id: str):
             if (idx + 1) % 50 == 0:
                 logger.info(f"   📈 {idx + 1}/{len(df)} avis analysés...")
 
+        # VALIDATION FINALE : Si aucun avis n'a été analysé, retourner une erreur
+        if len(analyses) == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="❌ Aucun avis n'a pu être analysé. Vérifiez que la colonne contient du texte valide."
+            )
+
         logger.info(f"✅ Analyse terminée: {len(analyses)} avis traités")
 
-        
-        # ==========================================
         # 4. CALCULER LES STATISTIQUES
-        # ==========================================
         
         total_reviews = len(analyses)
 
@@ -118,11 +135,8 @@ async def analyze_file(file_id: str):
         positive_reviews = [a for a in analyses if a['sentiment'] == 'Positif']
         positive_reviews_sorted = sorted(positive_reviews, key=lambda x: x['score'], reverse=True)
         top_positive = positive_reviews_sorted[:10]
-        
-        
-        # ==========================================
+
         # 5. EXTRAIRE LES MOTS-CLÉS NÉGATIFS
-        # ==========================================
         
         problematic_keywords = [
             "arnaque", "nul", "mauvais", "horrible", "cassé", "défectueux",
@@ -144,21 +158,18 @@ async def analyze_file(file_id: str):
             reverse=True
         )[:10]
 
-        
-        # ==========================================
         # 6. SAUVEGARDER EN BASE DE DONNÉES
-        # ==========================================
         
         logger.info(f"💾 Sauvegarde en base de données...")
         
         db = SessionLocal()
         
         try:
-            # ✅ Créer l'entrée Analysis (adapté à ton modèle)
+            # Créer l'entrée Analysis
             analysis = Analysis(
                 file_name=file_path.name,
                 created_at=datetime.utcnow(),
-                total_feedbacks=total_reviews,  # ← Ton nom de colonne
+                total_feedbacks=total_reviews,
                 positive_count=positive_count,
                 negative_count=negative_count,
                 neutral_count=neutral_count
@@ -169,7 +180,7 @@ async def analyze_file(file_id: str):
             
             logger.info(f"✅ Analysis créée avec ID: {analysis.id}")
             
-            # ✅ Sauvegarder les feedbacks (adapté à ton modèle)
+            # Sauvegarder les feedbacks
             for analysis_entry in analyses:
                 # Convertir "Positif" → SentimentEnum.POSITIVE
                 sentiment_map = {
@@ -181,7 +192,7 @@ async def analyze_file(file_id: str):
                 feedback = Feedback(
                     analysis_id=analysis.id,
                     text=analysis_entry['text'],
-                    sentiment=sentiment_map[analysis_entry['sentiment']],  # ← Enum
+                    sentiment=sentiment_map[analysis_entry['sentiment']],
                     score=analysis_entry['score'],
                     confidence=analysis_entry['confidence'],
                     stars=analysis_entry['stars'],
@@ -191,12 +202,12 @@ async def analyze_file(file_id: str):
             
             logger.info(f"✅ {len(analyses)} feedbacks sauvegardés")
             
-            # ✅ Sauvegarder les mots-clés (adapté à ton modèle)
+            # Sauvegarder les mots-clés
             for keyword_data in top_keywords:
                 keyword = Keyword(
                     analysis_id=analysis.id,
                     keyword=keyword_data[0],
-                    frequency=keyword_data[1],  # ← Ton nom de colonne
+                    frequency=keyword_data[1],
                     sentiment="negative"
                 )
                 db.add(keyword)
@@ -206,7 +217,7 @@ async def analyze_file(file_id: str):
             db.commit()
             logger.info(f"✅ Sauvegarde BDD terminée")
             
-            # ✅ Récupérer l'ID (UUID → str)
+            # Récupérer l'ID (UUID → str)
             analysis_id = str(analysis.id)
             
         except Exception as e:
@@ -216,15 +227,11 @@ async def analyze_file(file_id: str):
         
         finally:
             db.close()
-
-        
-        # ==========================================
         # 7. RETOURNER LES RÉSULTATS
-        # ==========================================
         
         result = {
             "success": True,
-            "analysis_id": analysis_id,  # ✅ UUID en string
+            "analysis_id": analysis_id,
             "file_id": file_id,
             "filename": file_path.name,
 
@@ -271,7 +278,7 @@ async def analyze_file(file_id: str):
 
 
 @router.get("/results/{analysis_id}")
-async def get_results(analysis_id: str):  # ✅ UUID en string
+async def get_results(analysis_id: str):
     """
     Récupérer les résultats d'une analyse depuis la BDD
     """
@@ -284,11 +291,10 @@ async def get_results(analysis_id: str):  # ✅ UUID en string
             analysis_uuid = uuid.UUID(analysis_id)
         except ValueError:
             raise HTTPException(status_code=400, detail="ID invalide")
-        
         db = SessionLocal()
         
         try:
-            # ✅ Récupérer l'analyse (UUID)
+            # Récupérer l'analyse
             analysis = db.query(Analysis).filter(Analysis.id == analysis_uuid).first()
             
             if not analysis:
@@ -296,7 +302,7 @@ async def get_results(analysis_id: str):  # ✅ UUID en string
             
             logger.info(f"✅ Analyse trouvée: {analysis.file_name}")
             
-            # ✅ Récupérer les feedbacks
+            # Récupérer les feedbacks
             feedbacks = db.query(Feedback).filter(
                 Feedback.analysis_id == analysis_uuid
             ).all()
@@ -306,7 +312,6 @@ async def get_results(analysis_id: str):  # ✅ UUID en string
             # Convertir en format JSON
             analyses_list = []
             for feedback in feedbacks:
-                # ✅ Convertir Enum → string
                 sentiment_str = feedback.sentiment.value.capitalize()
                 if sentiment_str == "Positive":
                     sentiment_str = "Positif"
@@ -331,19 +336,19 @@ async def get_results(analysis_id: str):  # ✅ UUID en string
             positive_reviews = [a for a in analyses_list if a['sentiment'] == 'Positif']
             top_positive = sorted(positive_reviews, key=lambda x: x['score'], reverse=True)[:10]
             
-            # ✅ Récupérer les mots-clés
+            # Récupérer les mots-clés
             keywords = db.query(Keyword).filter(
                 Keyword.analysis_id == analysis_uuid
-            ).order_by(Keyword.frequency.desc()).all()  # ← frequency
+            ).order_by(Keyword.frequency.desc()).all()
             
             logger.info(f"✅ {len(keywords)} mots-clés récupérés")
             
             problematic_keywords = [
-                {"keyword": kw.keyword, "count": kw.frequency}  # ← frequency
+                {"keyword": kw.keyword, "count": kw.frequency}
                 for kw in keywords
             ]
             
-            # ✅ Formater la réponse
+            # Formater la réponse
             result = {
                 "success": True,
                 "analysis_id": str(analysis.id),
@@ -351,7 +356,7 @@ async def get_results(analysis_id: str):  # ✅ UUID en string
                 "upload_date": analysis.created_at.strftime("%Y-%m-%d %H:%M:%S"),
                 
                 "statistics": {
-                    "total_reviews": analysis.total_feedbacks,  # ← total_feedbacks
+                    "total_reviews": analysis.total_feedbacks,
                     "positive_count": analysis.positive_count,
                     "negative_count": analysis.negative_count,
                     "neutral_count": analysis.neutral_count,
