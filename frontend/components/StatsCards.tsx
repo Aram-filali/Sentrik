@@ -16,7 +16,7 @@ export default function StatsCards({ data }: StatsCardsProps) {
   const stats = [
     {
       title: 'Total Avis',
-      value: data.total_reviews,
+      value: data?.total_reviews || 0,
       icon: Users,
       color: 'bg-blue-500',
       textColor: 'text-blue-600',
@@ -24,8 +24,8 @@ export default function StatsCards({ data }: StatsCardsProps) {
     },
     {
       title: 'Avis Positifs',
-      value: data.positive_count,
-      percentage: data.positive_percentage,
+      value: data?.positive_count || 0,
+      percentage: data?.positive_percentage,
       icon: TrendingUp,
       color: 'bg-green-500',
       textColor: 'text-green-600',
@@ -33,8 +33,8 @@ export default function StatsCards({ data }: StatsCardsProps) {
     },
     {
       title: 'Avis Négatifs',
-      value: data.negative_count,
-      percentage: data.negative_percentage,
+      value: data?.negative_count || 0,
+      percentage: data?.negative_percentage,
       icon: TrendingDown,
       color: 'bg-red-500',
       textColor: 'text-red-600',
@@ -63,7 +63,7 @@ export default function StatsCards({ data }: StatsCardsProps) {
             {stat.title}
           </h3>
           <p className="text-3xl font-bold text-gray-900">
-            {stat.value.toLocaleString()}
+            {(stat.value || 0).toLocaleString()}
           </p>
         </div>
       ))}

@@ -30,140 +30,93 @@ MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
 @router.post("/upload")
 async def upload_file(file: UploadFile = File(...)):
     """
-    Endpoint pour uploader un fichier CSV ou XLSX
+    Endpoint to upload a CSV or XLSX file for analysis.
     
-    Args:
-        file: Fichier uploadé (CSV ou XLSX)
-        
-    Returns:
-        JSON avec:
-            - file_id: ID unique du fichier
-            - filename: Nom original du fichier
-            - size: Taille en bytes
-            - message: Message de succès
+    Validates:
+    1. File presence
+    2. File extension (.csv, .xlsx, .xls)
+    3. File size (max 10MB)
+    
+    Returns a unique file_id for subsequent analysis.
     """
     
     try:
-        # ==========================================
-        # 1. VALIDATION DE BASE
-        # ==========================================
-        
+        # 1. Base Validation
         if not file:
-            raise HTTPException(status_code=400, detail="Aucun fichier fourni")
+            raise HTTPException(status_code=400, detail="No file provided")
         
         if not file.filename:
-            raise HTTPException(status_code=400, detail="Nom de fichier manquant")
+            raise HTTPException(status_code=400, detail="Missing filename")
         
-        logger.info(f"📥 Réception du fichier: {file.filename}")
+        logger.info(f"Receiving file: {file.filename}")
         
-        
-        # ==========================================
-        # 2. VALIDATION DE L'EXTENSION
-        # ==========================================
-        
+        # 2. Extension Validation
         file_extension = Path(file.filename).suffix.lower()
         
         if file_extension not in ALLOWED_EXTENSIONS:
-            logger.warning(f"⚠️ Extension non autorisée: {file_extension}")
+            logger.warning(f"Unsupported extension: {file_extension}")
             raise HTTPException(
                 status_code=400,
-                detail=f"Format non supporté. Utilisez: {', '.join(ALLOWED_EXTENSIONS)}"
+                detail=f"Unsupported format. Allowed: {', '.join(ALLOWED_EXTENSIONS)}"
             )
         
-        logger.info(f"✅ Extension validée: {file_extension}")
-        
-        
-        # ==========================================
-        # 3. VALIDATION DE LA TAILLE
-        # ==========================================
-        
-        # Lire le contenu du fichier
+        # 3. Size Validation
         contents = await file.read()
         file_size = len(contents)
         
         if file_size == 0:
-            raise HTTPException(status_code=400, detail="Le fichier est vide")
+            raise HTTPException(status_code=400, detail="The file is empty")
         
         if file_size > MAX_FILE_SIZE:
             size_mb = file_size / (1024 * 1024)
             max_mb = MAX_FILE_SIZE / (1024 * 1024)
-            logger.warning(f"⚠️ Fichier trop volumineux: {size_mb:.2f} MB")
+            logger.warning(f"File too large: {size_mb:.2f} MB")
             raise HTTPException(
                 status_code=413,
-                detail=f"Fichier trop volumineux ({size_mb:.2f} MB). Maximum: {max_mb} MB"
+                detail=f"File exceeds size limit ({size_mb:.2f} MB). Max: {max_mb} MB"
             )
         
-        logger.info(f"✅ Taille validée: {file_size / 1024:.2f} KB")
-        
-        
-        # ==========================================
-        # 4. GÉNÉRATION D'UN ID UNIQUE
-        # ==========================================
-        
+        # 4. Generate Unique ID
+        # We use UUID to prevent filename collisions and mask the original name for privacy.
         file_id = str(uuid.uuid4())
-        
-        # Nom de fichier sécurisé: {uuid}{extension}
         safe_filename = f"{file_id}{file_extension}"
         file_path = UPLOAD_DIR / safe_filename
         
-        logger.info(f"🆔 ID généré: {file_id}")
-        logger.info(f"📂 Chemin de sauvegarde: {file_path}")
-        
-        
-        # ==========================================
-        # 5. VÉRIFICATION ET CRÉATION DU DOSSIER
-        # ==========================================
-        
-        # Double vérification: créer le dossier parent si nécessaire
+        # 5. Directory Verification
         try:
             file_path.parent.mkdir(parents=True, exist_ok=True)
-            logger.info(f"📁 Dossier parent vérifié: {file_path.parent}")
         except Exception as mkdir_error:
-            logger.error(f"❌ Erreur création dossier: {mkdir_error}")
+            logger.error(f"Failed to create upload directory: {mkdir_error}")
             raise HTTPException(
                 status_code=500,
-                detail=f"Impossible de créer le dossier de destination: {str(mkdir_error)}"
+                detail="Server configuration error: Upload directory not available."
             )
         
-        
-        # ==========================================
-        # 6. SAUVEGARDE DU FICHIER
-        # ==========================================
-        
+        # 6. Save File to Disk
         try:
-            # Écrire le fichier sur le disque
             with open(file_path, "wb") as f:
                 f.write(contents)
             
-            logger.info(f"💾 Fichier sauvegardé: {file_path}")
+            logger.info(f"File saved successfully: {file_path}")
             
-            # Vérifier que le fichier existe bien
             if not file_path.exists():
-                raise Exception("Le fichier n'a pas été sauvegardé correctement")
+                raise Exception("FileSystem write verification failed")
                 
         except Exception as write_error:
-            logger.error(f"❌ Erreur écriture fichier: {write_error}")
+            logger.error(f"Disk write error: {write_error}")
             raise HTTPException(
                 status_code=500,
-                detail=f"Erreur lors de la sauvegarde du fichier: {str(write_error)}"
+                detail="Failed to save file to server storage."
             )
         
-        
-        # ==========================================
-        # 7. RETOUR DE LA RÉPONSE
-        # ==========================================
-        
+        # 7. Return Response
         response = {
             "success": True,
             "file_id": file_id,
             "filename": file.filename,
-            "size": file_size,
             "size_mb": round(file_size / (1024 * 1024), 2),
-            "extension": file_extension,
-            "message": "Fichier uploadé avec succès"
+            "message": "File uploaded and ready for analysis"
         }
-        
-        logger.info(f"✅ Upload réussi pour {file.filename}")
         
         return JSONResponse(content=response, status_code=200)
     

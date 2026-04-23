@@ -6,94 +6,128 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 class SentimentAnalyzer:
-     #service d'analyse de sentiment utilisant BERT multiligual
+    """
+    Service responsible for sentiment analysis using a pre-trained BERT model.
+    Uses the 'nlptown/bert-base-multilingual-uncased-sentiment' model from Hugging Face.
+    """
     def __init__(self):
-        #initialisation du modele BERT au demarrage
-        logger.info("chargement du modele BERT")
+        # Initialize the BERT model on startup
+        logger.info("Initializing BERT sentiment analysis model...")
 
         try:
-            self.model=pipeline(
+            # We use a pipeline for ease of use. 
+            # The model is multilingual (FR, EN, DE, ES, etc.)
+            self.model = pipeline(
                 "sentiment-analysis",
                 model="nlptown/bert-base-multilingual-uncased-sentiment",
                 truncation=True,
                 max_length=512
             )
-            logger.info("Modele chargé avec succès")
+            logger.info("Model loaded successfully.")
 
         except Exception as e:
-            logger.error(f" erreur lors du chargement du modee : {e}")
+            logger.error(f"Failed to load AI model: {e}")
             raise
 
+    def is_likely_review(self, text: str) -> bool:
+        """
+        Determines if the text looks like a customer review or personal opinion.
+        Filters out very short text or text without feedback indicators.
+        """
+        if not text or len(str(text).strip()) < 5:
+            return False
+            
+        # Keywords typically found in reviews/opinions (FR/EN)
+        feedback_indicators = [
+            "je", "j'", "mon", "me", "ma", "mes", "nous", "notre", "nos", 
+            "avis", "produit", "service", "client", "recommande", "satisfait", 
+            "déçu", "bien", "très", "trop", "nul", "excellent", "mauvais",
+            "parfait", "horrible", "qualité", "prix", "cher", "gratuit",
+            "i ", "me ", "my ", "we ", "our ", "satisfied", "recommend", "best", "worst",
+            "quality", "price", "delivery", "shipping"
+        ]
         
+        text_lower = str(text).lower()
+        # Returns True if at least one indicator is found or expressive punctuation is used
+        has_indicator = any(indicator in text_lower for indicator in feedback_indicators)
+        has_expressive_punctuation = "!" in text_lower or "?" in text_lower
+        
+        return has_indicator or has_expressive_punctuation
+
     def analyze_sentiment(self, text: str) -> Optional[Dict]:
-        # 1. VALIDATION DU TEXTE
+        """
+        Analyzes the sentiment of a single string.
+        Returns a dictionary with label, score, confidence, and stars.
+        """
+        # 1. Input Validation
         if not text or not isinstance(text, str):
-            logger.warning("Texte invalide")
+            logger.warning("Invalid input text provided for analysis.")
             return None
         
-        # Nettoyer le texte (espaces superflus)
-        text= text.strip()
-
-        if len(text) ==0:
-            logger.warning("Texte vide apres nettoyage")
+        text = text.strip()
+        if len(text) == 0:
             return None
         
-        # Limiter la taille (BERT max = 512 tokens ≈ 2000 caractères)
-        if len(text) >2000:
-            logger.info(f"texte tronqué de {len(text)} à 2000 caracteres ")
-            text= text[:2000]
+        # BERT has a token limit (max 512 tokens). We truncate to ~2000 chars for safety.
+        if len(text) > 2000:
+            logger.info(f"Text truncated from {len(text)} to 2000 characters.")
+            text = text[:2000]
 
-# 2. ANALYSE PAR LE MODÈLE
+        # 2. Model Inference
         try:
-            #appeler le modele BERT
-            result= self.model(text)[0]
+            # Call the Hugging Face pipeline
+            result = self.model(text)[0]
 
-            # Le modèle retourne : {'label': '5 stars', 'score': 0.95}
-            stars= int(result['label'].split()[0]) #extraire le chiffre
-            confidence= result['score']*100 # convertir en pourcentage
+            # The model returns labels like '1 star', '5 stars'
+            stars = int(result['label'].split()[0])
+            confidence = result['score'] * 100 
 
-            # 3. CONVERSION EN SCORE NORMALISÉ (-1 à 1)
+            # 3. Score Normalization (-1 to 1)
             # 1 star = -1.0 | 2 stars = -0.5 | 3 stars = 0.0 | 4 stars = 0.5 | 5 stars = 1.0
-            score = (stars -3) /2.0
+            score = (stars - 3) / 2.0
 
-            #4. DETERMINATION DU LABEL
+            # 4. Label Assignment
             if stars <= 2:
-                label= "Négatif"
-            elif stars ==3:
-                label="Neutre"
+                label = "Négatif"
+            elif stars == 3:
+                label = "Neutre"
             else:
-                label="Positif"
+                label = "Positif"
 
-            #5. RESULTAT FINAL
-            analysis= {
+            # 5. Build Result Object
+            analysis = {
                 "label": label,
-                "score":round(score,2),
-                "confidence": round(confidence,2),
+                "score": round(score, 2),
+                "confidence": round(confidence, 2),
                 "stars": stars,
                 "original_text": text[:100] + "..." if len(text) > 100 else text
             }
 
-            logger.info(f" Analyse reussie: {label} ({stars}⭐) - Confidence: {confidence: .1f}%")
+            logger.info(f"Analysis successful: {label} ({stars}⭐) - Confidence: {confidence:.1f}%")
             return analysis
 
         except Exception as e:
-            logger.error(f" erreur lors de l'analyse: {e}")
+            logger.error(f"Error during sentiment analysis: {e}")
             return None
         
-        
     def analyze_batch(self, texts: list) -> list:
-        #analyser plusieurs textes en une fois (plus rapide)
-        results=[]
-        for i,text in enumerate(texts,1):
-            result=self.analyze_sentiment(text)
+        """
+        Analyzes a list of texts. 
+        Note: In production, this could be optimized using GPU batching.
+        """
+        results = []
+        for i, text in enumerate(texts, 1):
+            result = self.analyze_sentiment(text)
             results.append(result)
 
         return results
     
-sentiment_analyzer= None
+sentiment_analyzer = None
 
 def get_sentiment_analyzer() -> SentimentAnalyzer:
-    #obtenir l'instance du service d'analyse
+    """
+    Singleton pattern to ensure the heavy AI model is only loaded once.
+    """
     global sentiment_analyzer
 
     if sentiment_analyzer is None:

@@ -11,122 +11,102 @@ from app.services.sentiment_analyzer import get_sentiment_analyzer
 
 from app.routes.upload import router as upload_router
 from app.routes.analyze import router as analyze_router
+from app.routes.history import router as history_router
+from app.routes.login_register import router as auth_router
+from app.routes.migration_analyze import router as migration_router
 
 # Ajouter le dossier parent au path Python
 sys.path.append(str(Path(__file__).parent.parent))
 
-# Créer l'application FastAPI
-app = FastAPI (
+# FastAPI initialization
+app = FastAPI(
     title="Sentrik API",
-    description="AI-powered customer feedback analysis",
+    description="AI-powered customer feedback analysis engine",
     version="1.0.0",
     docs_url="/docs",
     redoc_url="/redoc"
 )
 
+# CORS configuration for Frontend-Backend communication
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["*"], # In production, replace with specific origins
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+# Include API routers
 app.include_router(upload_router)
 app.include_router(analyze_router)
+app.include_router(history_router)
+app.include_router(auth_router)
+app.include_router(migration_router)
 
-ai_model= None
+ai_model = None
 
 @app.on_event("startup")
 async def startup_event():
+    """
+    Actions performed when the server starts:
+    1. Initialize database tables
+    2. Warm up the AI model
+    """
     global ai_model
-    print("Initialisation de la base de données")
+    print("--- Initializing Database ---")
     Base.metadata.create_all(bind=engine)
-    print("Base de données prête")
-
-    print("Chargement du model IA")
-    ai_model= get_sentiment_analyzer()
-    print("Modele IA prêt")
-
+    
+    print("--- Loading AI Sentiment Model ---")
+    ai_model = get_sentiment_analyzer()
+    print("--- API is Ready ---")
 
 @app.get("/")
 def read_root():
+    """Root endpoint providing basic API information."""
     return {
-        "message": "Bienvenue sur FeedbackIQ API",
-        "status": " is running",
-        "version":"1.0.0",
-        "documentation": "/docs",
-        "endpoints": {
-            "health": "/health",
-            "upload": "/api/upload",
-            "analyze": "/api/analyze/{file_id}",
-            "test_sentiment": "/test-sentiment"
-        }
+        "project": "Sentrik",
+        "status": "online",
+        "version": "1.0.0",
+        "docs": "/docs"
     }
 
 @app.get("/health")
 def health_check():
+    """
+    Health check endpoint to monitor the API, Database, and AI model status.
+    Useful for container health checks and monitoring.
+    """
     health_status = {
-
-        "status": " is healthy",
-        "api":"operational",
+        "status": "healthy",
+        "api": "operational",
         "version": "1.0.0"
     }
 
+    # Check Database connection
     try:
         from app.core.database import engine
-        connection= engine.connect()
-        connection.close()
-        health_status["database"]= "connected"
+        with engine.connect() as connection:
+            health_status["database"] = "connected"
     except Exception as e:
-        health_status["database"]= f"error: {str(e)}"
+        health_status["database"] = f"error: {str(e)}"
 
-    if ai_model is not None:
-        health_status["ai_model"]= "loaded"
-    else:
-        health_status["ai_model"]="not loaded"
+    # Check AI Model state
+    health_status["ai_model"] = "loaded" if ai_model is not None else "not_loaded"
 
-    try:
-        import pandas 
-        health_status["pandas"] = "ok"
-    except ImportError:
-        health_status["pandas"]= "error"
-        
-    try:
-        import transformers
-        health_status["transformers"] = "ok"
-    except ImportError:
-        health_status["transformers"] = "error"
-
-    try:
-        import sqlalchemy
-        health_status["sqlalchemy"] = "ok"
-    except ImportError:
-        health_status["sqlalchemy"] = "error"
+    # Verify key dependencies
+    dependencies = ["pandas", "transformers", "sqlalchemy"]
+    for dep in dependencies:
+        try:
+            __import__(dep)
+            health_status[dep] = "ok"
+        except ImportError:
+            health_status[dep] = "error"
 
     return health_status
-
-@app.get("/test")
-def test_route():
-    #Route de test basique
-    return {
-        "message": "Test endpoint working",
-        "timestamp": "2025-10-07"
-    }
-
-@app.post("/test-ai")
-def test_ai_endpoint(text: str):
-    #Route de test pour l'analyse de sentiment
-    if ai_model is None:
-        return {"error": "Modèle IA non chargé"}
-    
-    result = ai_model.analyze(text)
-    return result
 
 analyzer = SentimentAnalyzer()
 
 @app.post("/test-sentiment")
 def test_sentiment(text: str):
-    result= analyzer.analyze_sentiment(text)
-    return result
-
+    """Debug endpoint to test sentiment analysis directly via Swagger/Postman."""
+    return analyzer.analyze_sentiment(text)

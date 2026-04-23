@@ -17,7 +17,6 @@ export default function TopKeywords({ keywords }: TopKeywordsProps) {
           Problèmes Principaux
         </h2>
       </div>
-      
       <div className="space-y-3">
         {keywords.slice(0, 10).map((item, index) => (
           <div

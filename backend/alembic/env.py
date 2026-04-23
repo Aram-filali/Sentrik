@@ -1,52 +1,57 @@
+# -*- coding: utf-8 -*-
+"""Alembic environment configuration"""
+
 from logging.config import fileConfig
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
 from alembic import context
-import os
 import sys
-from dotenv import load_dotenv
+from pathlib import Path
 
-# Ajouter le dossier parent (backend/) au path Python
-# Pour que Python trouve le module 'app'
-backend_path = os.path.dirname(os.path.dirname(__file__))
-sys.path.insert(0, backend_path)
+# Add the project root to the Python path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-# Charger les variables d'environnement depuis .env
-load_dotenv()
-
-# Configuration Alembic
+# this is the Alembic Config object
 config = context.config
 
-# Récupérer l'URL de la base depuis .env
-database_url = os.getenv("DATABASE_URL")
-if database_url:
-    config.set_main_option("sqlalchemy.url", database_url)
-
-# Configuration du logging
+# Interpret the config file for Python logging
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# IMPORTANT : Importer Base depuis app.core.database (pas depuis models)
+# Import Base from your models
 try:
     from app.core.database import Base
-    target_metadata = Base.metadata
-    print("✅ Import de Base réussi depuis app.core.database")
+    print("[OK] Import de Base reussi depuis app.core.database")
 except ImportError as e:
-    print(f"❌ Erreur d'import de Base: {e}")
-    print(f"📂 Chemin Python: {sys.path}")
+    print(f"[ERREUR] Impossible d'importer Base: {e}")
     raise
 
-# Importer tous les modèles pour qu'Alembic les détecte
+# Import all models to ensure they are registered with Base
 try:
-    from app.models import Analysis, Feedback, Keyword
-    print("✅ Import des modèles réussi")
+    from app.models.user import User
+    from app.models.analysis import Analysis
+    from app.models.feedback import Feedback
+    from app.models.keyword import Keyword
+    print("[OK] Tous les modeles importes avec succes")
 except ImportError as e:
-    print(f"⚠️ Attention: Impossible d'importer les modèles: {e}")
-    # Ne pas bloquer si les modèles ne sont pas encore créés
+    print(f"[ERREUR] Impossible d'importer les modeles: {e}")
+    raise
+
+# Set the target metadata for Alembic
+target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
-    """Run migrations in 'offline' mode."""
+    """Run migrations in 'offline' mode.
+
+    This configures the context with just a URL
+    and not an Engine, though an Engine is acceptable
+    here as well.  By skipping the Engine creation
+    we don't even need a DBAPI to be available.
+
+    Calls to context.execute() here emit the given string to the
+    script output.
+    """
     url = config.get_main_option("sqlalchemy.url")
     context.configure(
         url=url,
@@ -60,7 +65,11 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    """Run migrations in 'online' mode."""
+    """Run migrations in 'online' mode.
+
+    In this scenario we need to create an Engine
+    and associate a connection with the context.
+    """
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
@@ -70,7 +79,9 @@ def run_migrations_online() -> None:
     with connectable.connect() as connection:
         context.configure(
             connection=connection, 
-            target_metadata=target_metadata
+            target_metadata=target_metadata,
+            compare_type=True,
+            compare_server_default=True,
         )
 
         with context.begin_transaction():
